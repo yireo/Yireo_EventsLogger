@@ -6,6 +6,7 @@ use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Framework\Event\Manager;
 use Magento\Framework\Event\ManagerInterface;
 use Magento\Framework\Interception\PluginListInterface;
+use Magento\TestFramework\Fixture\AppArea;
 use Magento\TestFramework\Fixture\Config as ConfigFixture;
 use Magento\TestFramework\Helper\Bootstrap;
 use Monolog\Handler\StreamHandler;
@@ -46,6 +47,59 @@ class LogEventTest extends TestCase
         $this->assertStringNotContainsString($eventName, $this->getLogContents());
     }
 
+    #[ConfigFixture('yireo_events_logger/general/enabled', '1', 'default')]
+    public function testLogsEventExactlyOnce(): void
+    {
+        $eventName = $this->dispatchUniqueEvent();
+
+        $this->assertSame(1, substr_count($this->getLogContents(), $eventName));
+    }
+
+    #[ConfigFixture('yireo_events_logger/general/enabled', '1', 'default')]
+    public function testWritesEventNameAsDebugMessage(): void
+    {
+        $eventName = $this->dispatchUniqueEvent();
+
+        $this->assertMatchesRegularExpression(
+            '/^\[[^\]]+\] events\.DEBUG: ' . preg_quote($eventName, '/') . ' /m',
+            $this->getLogContents()
+        );
+    }
+
+    #[ConfigFixture('yireo_events_logger/general/enabled', '1', 'default')]
+    public function testLogsEventsInDispatchOrder(): void
+    {
+        $firstEventName = $this->dispatchUniqueEvent();
+        $secondEventName = $this->dispatchUniqueEvent();
+        $contents = $this->getLogContents();
+
+        $this->assertNotFalse(strpos($contents, $firstEventName));
+        $this->assertGreaterThan(strpos($contents, $firstEventName), strpos($contents, $secondEventName));
+    }
+
+    public function testWritesToEventsLogFile(): void
+    {
+        $this->assertSame(BP . '/var/log/events.log', $this->getLogFile());
+    }
+
+    #[AppArea('adminhtml')]
+    #[ConfigFixture('yireo_events_logger/general/enabled', '1', 'default')]
+    public function testLogsEventInAdminhtmlArea(): void
+    {
+        $eventName = $this->dispatchUniqueEvent();
+
+        $this->assertStringContainsString($eventName, $this->getLogContents());
+    }
+
+    #[AppArea('frontend')]
+    #[ConfigFixture('yireo_events_logger/general/enabled', '1', 'default')]
+    public function testLogsEventInFrontendArea(): void
+    {
+        $eventName = $this->dispatchUniqueEvent();
+
+        $this->assertStringContainsString($eventName, $this->getLogContents());
+    }
+
     private function dispatchUniqueEvent(): string
     {
         $eventName = 'yireo_events_logger_test_' . bin2hex(random_bytes(8));
@@ -54,11 +108,17 @@ class LogEventTest extends TestCase
         return $eventName;
     }
 
-    private function getLogContents(): string
+    private function getLogFile(): string
     {
         /** @var StreamHandler $handler */
         $handler = Bootstrap::getObjectManager()->get('Yireo\EventsLogger\Logger\Handler');
-        $file = (string)$handler->getUrl();
+
+        return (string)$handler->getUrl();
+    }
+
+    private function getLogContents(): string
+    {
+        $file = $this->getLogFile();
 
         return is_file($file) ? (string)file_get_contents($file) : '';
     }
