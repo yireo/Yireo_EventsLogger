@@ -38,6 +38,69 @@ class LogEventTest extends TestCase
             ->beforeDispatch($this->getManager(), "foo\r\nbar\x1b\x00forged");
     }
 
+    #[DataProvider('getEventNamesWithNonPrintableCharacters')]
+    public function testStripsNonPrintableCharacters(string $eventName, string $expected): void
+    {
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects($this->once())->method('debug')->with($expected);
+
+        $this->getPlugin($logger, $this->getConfig(true))->beforeDispatch($this->getManager(), $eventName);
+    }
+
+    public static function getEventNamesWithNonPrintableCharacters(): array
+    {
+        return [
+            'tab' => ["foo\tbar", 'foobar'],
+            'delete' => ["foo\x7Fbar", 'foobar'],
+            'utf-8' => ['café_event', 'caf_event'],
+            'clean' => ['catalog_product_save_after', 'catalog_product_save_after'],
+        ];
+    }
+
+    public function testReadsConfigOnEveryDispatch(): void
+    {
+        $config = $this->createStub(Config::class);
+        $config->method('isEnabled')->willReturnOnConsecutiveCalls(true, false, true);
+        $loggedEvents = [];
+        $logger = $this->createStub(LoggerInterface::class);
+        $logger->method('debug')->willReturnCallback(
+            function (string $message) use (&$loggedEvents) {
+                $loggedEvents[] = $message;
+            }
+        );
+
+        $plugin = $this->getPlugin($logger, $config);
+        foreach (['first', 'second', 'third'] as $eventName) {
+            $plugin->beforeDispatch($this->getManager(), $eventName);
+        }
+
+        $this->assertSame(['first', 'third'], $loggedEvents);
+    }
+
+    public function testDoesNotRecurseWhenConfigDispatchesEvent(): void
+    {
+        $loggedEvents = [];
+        $manager = $this->getManager();
+        $logger = $this->createStub(LoggerInterface::class);
+        $logger->method('debug')->willReturnCallback(
+            function (string $message) use (&$loggedEvents) {
+                $loggedEvents[] = $message;
+            }
+        );
+        $config = $this->createStub(Config::class);
+        $plugin = $this->getPlugin($logger, $config);
+        $config->method('isEnabled')->willReturnCallback(
+            function () use ($plugin, $manager) {
+                $plugin->beforeDispatch($manager, 'nested_event');
+                return true;
+            }
+        );
+
+        $plugin->beforeDispatch($manager, 'outer_event');
+
+        $this->assertSame(['outer_event'], $loggedEvents);
+    }
+
     #[DataProvider('getNonStringEventNames')]
     public function testIgnoresNonStringEventNames(mixed $eventName): void
     {
