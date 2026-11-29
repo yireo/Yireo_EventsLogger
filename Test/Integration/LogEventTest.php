@@ -3,6 +3,7 @@
 namespace Yireo\EventsLogger\Test\Integration;
 
 use Magento\Framework\App\Config\ScopeConfigInterface;
+use Magento\Framework\App\Filesystem\DirectoryList;
 use Magento\Framework\Event\Manager;
 use Magento\Framework\Event\ManagerInterface;
 use Magento\Framework\Interception\PluginListInterface;
@@ -79,7 +80,9 @@ class LogEventTest extends TestCase
 
     public function testWritesToEventsLogFile(): void
     {
-        $this->assertSame(BP . '/var/log/events.log', $this->getLogFile());
+        $root = Bootstrap::getObjectManager()->get(DirectoryList::class)->getRoot();
+
+        $this->assertSame($root . '/var/log/events.log', $this->getLogFile());
     }
 
     #[AppArea('adminhtml')]
