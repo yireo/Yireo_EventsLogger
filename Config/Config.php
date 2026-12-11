@@ -13,6 +13,9 @@ class Config
 
     public function isEnabled(): bool
     {
-        return $this->scopeConfig->isSetFlag('yireo_events_logger/general/enabled');
+        return $this->scopeConfig->isSetFlag(
+            'yireo_events_logger/general/enabled',
+            ScopeConfigInterface::SCOPE_TYPE_DEFAULT
+        );
     }
 }
