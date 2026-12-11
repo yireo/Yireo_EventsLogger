@@ -29,7 +29,7 @@ class LogEventTest extends TestCase
     {
         $scopeConfig = Bootstrap::getObjectManager()->get(ScopeConfigInterface::class);
 
-        $this->assertFalse($scopeConfig->isSetFlag('yireo_events_logger/general/enabled'));
+        $this->assertFalse($scopeConfig->isSetFlag('yireo_events_logger/general/enabled', ScopeConfigInterface::SCOPE_TYPE_DEFAULT));
     }
 
     #[ConfigFixture('yireo_events_logger/general/enabled', '1', 'default')]
